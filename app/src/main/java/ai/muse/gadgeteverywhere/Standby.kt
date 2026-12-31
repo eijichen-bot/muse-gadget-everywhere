@@ -55,6 +55,7 @@ class StandbyView(context: Context) : FrameLayout(context) {
         tag = name; textSize = size; setTextColor(context.getColor(color)); maxLines = lines; ellipsize = TextUtils.TruncateAt.END; setPadding(0, context.dp(4), 0, 0)
     }
     private val alarm = line("standby_alarm", 18f, R.color.ink_dim, 1)
+    private val qnapHub = line("standby_qnap_hub", 15f, R.color.accent, 2)
     private val connection = line("standby_connection", 14f, R.color.ink_dim, 1)
     /** This hides the notification, and a screen saver also the sign that a TV shows while Hey Muse listens, so an open microphone is told here. */
     private val microphone = line("standby_microphone", 16f, R.color.accent, 1)
@@ -71,7 +72,7 @@ class StandbyView(context: Context) : FrameLayout(context) {
             format12Hour = pattern; format24Hour = pattern
             textSize = 20f; setTextColor(context.getColor(R.color.ink_dim))
         }
-        for (view in listOf(clock, date, alarm, microphone, title, body, connection)) column.addView(view)
+        for (view in listOf(clock, date, alarm, microphone, title, body, qnapHub, connection)) column.addView(view)
         title.setPadding(0, context.dp(20), 0, 0)
         addView(column, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
@@ -118,6 +119,8 @@ class StandbyView(context: Context) : FrameLayout(context) {
         })
         val card = if (locked) null else LastCard.current(context)
         set(title, card?.title); set(body, card?.text)
+        set(qnapHub, if (locked) null else QnapHubFeed.currentLine())
+        QnapHubFeed.pollAsync { post { refresh() } }
         place()
     }
 
@@ -135,6 +138,66 @@ class StandbyView(context: Context) : FrameLayout(context) {
             val at = (minute % (2 * steps)).toInt()
             return maxOf(0, room) * (if (at <= steps) at else 2 * steps - at) / steps
         }
+    }
+}
+
+/** Fetches read-only QNAP Home Gadget Platform briefing for the standby screen. */
+internal object QnapHubFeed {
+    private const val TTL_MS = 30_000L
+    private val ENDPOINTS = listOf(
+        "http://192.168.0.64:18081/api/v1/muse/briefing",
+        "http://100.116.40.44:18081/api/v1/muse/briefing",
+    )
+    @Volatile private var cachedLine: String? = null
+    @Volatile private var lastFetchMs = 0L
+    @Volatile private var inFlight = false
+
+    fun currentLine(): String? = cachedLine
+
+    fun pollAsync(onDone: () -> Unit) {
+        val now = SystemClock.elapsedRealtime()
+        if (inFlight || (now - lastFetchMs) < TTL_MS) return
+        inFlight = true
+        Thread {
+            try {
+                for (urlStr in ENDPOINTS) {
+                    try {
+                        val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                            connectTimeout = 1500
+                            readTimeout = 2000
+                        }
+                        if (conn.responseCode == 200) {
+                            val text = conn.inputStream.bufferedReader().use { it.readText() }
+                            val obj = JSONObject(text)
+                            val w = obj.optJSONObject("weather")
+                            val nas = obj.optJSONObject("nas_summary")
+                            val dk = obj.optJSONObject("docker_summary")
+                            val notifs = obj.optJSONArray("unread_notifications")
+                            val parts = mutableListOf<String>()
+                            if (w != null && w.optBoolean("available")) {
+                                parts.add("${w.optString("location", "Taipei")} ${w.optDouble("temperature_c")}°C")
+                            }
+                            if (nas != null && nas.optBoolean("connected")) {
+                                parts.add("NAS ${nas.optString("cpu_usage", "--")}%")
+                            }
+                            if (dk != null) {
+                                parts.add("Docker ${dk.optInt("running", 0)}/${dk.optInt("total", 0)}")
+                            }
+                            if (notifs != null && notifs.length() > 0) {
+                                parts.add("🔔 ${notifs.length()}")
+                            }
+                            cachedLine = if (parts.isEmpty()) null else parts.joinToString(" · ")
+                            break
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            } finally {
+                lastFetchMs = SystemClock.elapsedRealtime()
+                inFlight = false
+                onDone()
+            }
+        }.start()
     }
 }
 
