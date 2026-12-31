@@ -212,6 +212,12 @@ class ControlActivity : Activity() {
         content.addView(action(R.string.home_try_card, command = false) { selectPage(1) })
         content.addView(action(R.string.alarms_title, command = false) { startActivity(Intent(this, AlarmsActivity::class.java)) }.apply { tag = "open_alarms" })
         content.addView(action(R.string.standby_open, command = false) { startActivity(Intent(this, StandbyActivity::class.java)) }.apply { tag = "open_standby" })
+        content.addView(Button(this).apply {
+            text = "HoloTV AIO"
+            setTextColor(getColor(R.color.ink))
+            setBackgroundColor(getColor(R.color.accent))
+            setOnClickListener { startActivity(Intent(this@ControlActivity, HoloTvActivity::class.java)) }
+        })
         content.addView(Ui.sectionTitle(this, getString(R.string.home_cloud)))
         content.addView(text(R.string.home_cloud_help))
     }
