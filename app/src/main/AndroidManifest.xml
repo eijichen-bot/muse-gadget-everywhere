@@ -143,6 +143,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+        <service
+            android:name=".HoloDreamService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="HoloTV AIO"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".AlarmActivity"
             android:exported="false"
